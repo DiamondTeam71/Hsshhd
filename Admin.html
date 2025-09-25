@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin Panel Dashboard</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Hind Siliguri','Poppins',sans-serif;font-weight:bold}
+body{background:linear-gradient(135deg,#ff9966,#ff5e62);min-height:100vh;padding:20px;color:#333;}
+h2{text-align:center;margin-bottom:20px;color:#333;background:yellow;padding:10px;border-radius:15px;border:4px solid black;}
+.container{max-width:1200px;margin:auto;}
+.player-list, .transactions{display:flex;flex-wrap:wrap;gap:15px;margin-bottom:20px;}
+.player-card, .transaction-card{flex:1 1 250px;background:#f9f9f9;border:4px solid black;border-radius:17px;padding:15px;position:relative;box-shadow:0 4px 10px rgba(0,0,0,.2);}
+.player-card:hover, .transaction-card:hover{background:#ffe5e0;transform:translateY(-3px);transition:.3s;}
+.player-card h3, .transaction-card h3{margin-bottom:10px;color:#ff5e62;}
+.player-card button, .transaction-card button{padding:8px 12px;border:none;border-radius:15px;margin-top:8px;cursor:pointer;transition:.3s;font-weight:bold;}
+.approve-btn{background:linear-gradient(135deg,#1dd1a1,#10ac84);color:#fff;margin-right:5px;}
+.reject-btn{background:linear-gradient(135deg,#ff6b6b,#c23616);color:#fff;}
+.toggle-section{margin-bottom:20px;}
+.toggle-section button{padding:10px 15px;border:none;border-radius:17px;margin-right:10px;font-weight:bold;cursor:pointer;transition:.3s;}
+.toggle-section button.active{background:#ff6b6b;color:#fff;}
+.modal{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.6);display:none;justify-content:center;align-items:center;z-index:1000;}
+.modal-content{background:#fff;padding:20px;border-radius:21px;width:400px;max-width:90%;position:relative;border:4px solid black;}
+.close-btn{position:absolute;top:10px;right:15px;font-size:18px;color:#333;cursor:pointer;}
+.modal-content h3{text-align:center;margin-bottom:10px;color:#333;background:yellow;padding:5px;border-radius:15px;border:4px solid black;}
+.notification{position:fixed;top:20px;right:20px;background:#fff;border:4px solid black;padding:10px 15px;border-radius:15px;box-shadow:0 4px 12px rgba(0,0,0,.3);display:none;z-index:999;}
+</style>
+</head>
+<body>
+<h2><i class="fas fa-cogs"></i> Admin Panel</h2>
+
+<div class="toggle-section">
+  <button class="active" onclick="showSection('players')">Players List</button>
+  <button onclick="showSection('deposits')">Deposits</button>
+  <button onclick="showSection('withdrawals')">Withdrawals</button>
+</div>
+
+<div id="players" class="player-list"></div>
+<div id="deposits" class="transactions" style="display:none"></div>
+<div id="withdrawals" class="transactions" style="display:none"></div>
+
+<div class="modal" id="playerModal">
+  <div class="modal-content">
+    <span class="close-btn" onclick="closeModal()">&times;</span>
+    <h3>Player Details</h3>
+    <div id="modalContent"></div>
+  </div>
+</div>
+
+<div class="notification" id="notification"></div>
+
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+<script>
+const firebaseConfig={
+  apiKey:"AIzaSyAtqi7D6Pn6JOdrscG1gBbpaB2R3PA_3Fk",
+  authDomain:"srabonprogrammer-98739.firebaseapp.com",
+  databaseURL:"https://srabonprogrammer-98739-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId:"srabonprogrammer-98739",
+  storageBucket:"srabonprogrammer-98739.appspot.com",
+  messagingSenderId:"213761619015",
+  appId:"1:213761619015:web:YOUR_APP_ID"
+};
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth();
+const db=firebase.database();
+const notif=document.getElementById('notification');
+
+function showNotification(msg){notif.innerText=msg;notif.style.display='block';setTimeout(()=>{notif.style.display='none'},3000);}
+
+auth.onAuthStateChanged(user=>{
+  if(!user){window.location.href="UserLoginAndRegistration.html"; return;}
+  loadPlayers();
+  loadDeposits();
+  loadWithdrawals();
+});
+
+function showSection(id){
+  ['players','deposits','withdrawals'].forEach(sec=>document.getElementById(sec).style.display=(sec===id)?'flex':'none');
+  document.querySelectorAll('.toggle-section button').forEach(btn=>btn.classList.remove('active'));
+  event.target.classList.add('active');
+}
+
+function loadPlayers(){
+  db.ref('users').on('value',snap=>{
+    const players=snap.val()||{};
+    const container=document.getElementById('players');
+    container.innerHTML='';
+    Object.keys(players).forEach(uid=>{
+      const p=players[uid];
+      const card=document.createElement('div');
+      card.className='player-card';
+      card.innerHTML=`<h3>${p.username||'No Name'}</h3>
+      <p><b>Email:</b> ${p.email||'NULL'}</p>
+      <p><b>Balance:</b> ${p.MainBalance||0} TK</p>
+      <button onclick="openPlayerModal('${uid}')"><i class="fas fa-eye"></i> View Details</button>`;
+      container.appendChild(card);
+    });
+  });
+}
+
+function openPlayerModal(uid){
+  db.ref('users/'+uid).once('value').then(snap=>{
+    const p=snap.val();
+    document.getElementById('modalContent').innerHTML=`
+      <p><b>Username:</b> ${p.username||'NULL'}</p>
+      <p><b>Email:</b> ${p.email||'NULL'}</p>
+      <p><b>Phone:</b> ${p.phone||'NULL'}</p>
+      <p><b>Balance:</b> ${p.MainBalance||0} TK</p>`;
+    document.getElementById('playerModal').style.display='flex';
+  });
+}
+
+function closeModal(){document.getElementById('playerModal').style.display='none';}
+
+function loadDeposits(){
+  db.ref('admin/DepositRequests').on('value',snap=>{
+    const deposits=snap.val()||{};
+    const container=document.getElementById('deposits');
+    container.innerHTML='';
+    Object.keys(deposits).forEach(id=>{
+      const d=deposits[id];
+      const card=document.createElement('div');
+      card.className='transaction-card';
+      card.innerHTML=`<h3>Deposit by ${d.username||'Unknown'}</h3>
+        <p><b>UID:</b> ${d.uid}</p>
+        <p><b>Amount:</b> ${d.amount} TK</p>
+        <p><b>Status:</b> <span id="deposit-${id}-status">${d.status}</span></p>
+        <p><b>Time:</b> ${new Date(d.timestamp).toLocaleString()}</p>
+        <button class="approve-btn" onclick="approveDeposit('${id}',${d.amount},'${d.uid}')"><i class='fas fa-check'></i> Approve</button>
+        <button class="reject-btn" onclick="rejectDeposit('${id}')"><i class='fas fa-times'></i> Reject</button>`;
+      container.appendChild(card);
+    });
+  });
+}
+
+function loadWithdrawals(){
+  db.ref('admin/WithdrawRequests').on('value',snap=>{
+    const withdrawals=snap.val()||{};
+    const container=document.getElementById('withdrawals');
+    container.innerHTML='';
+    Object.keys(withdrawals).forEach(id=>{
+      const w=withdrawals[id];
+      const card=document.createElement('div');
+      card.className='transaction-card';
+      card.innerHTML=`<h3>Withdrawal by ${w.username||'Unknown'}</h3>
+        <p><b>UID:</b> ${w.uid}</p>
+        <p><b>Amount:</b> ${w.amount} TK</p>
+        <p><b>Status:</b> <span id="withdraw-${id}-status">${w.status}</span></p>
+        <p><b>Time:</b> ${new Date(w.timestamp).toLocaleString()}</p>
+        <button class="approve-btn" onclick="approveWithdrawal('${id}',${w.amount},'${w.uid}')"><i class='fas fa-check'></i> Approve</button>
+        <button class="reject-btn" onclick="rejectWithdrawal('${id}')"><i class='fas fa-times'></i> Reject</button>`;
+      container.appendChild(card);
+    });
+  });
+}
+
+// Deposit Approve / Reject
+function approveDeposit(id,amount,uid){
+  const depositRef=db.ref('admin/DepositRequests/'+id);
+  depositRef.once('value').then(snap=>{
+    if(snap.exists()){
+      db.ref('users/'+uid+'/MainBalance').transaction(balance => (balance||0)+amount);
+      depositRef.update({status:'approved'});
+      document.getElementById(`deposit-${id}-status`).innerText='approved';
+      showNotification(`Deposit Approved: ${amount} TK`);
+    }
+  });
+}
+
+function rejectDeposit(id){
+  const depositRef=db.ref('admin/DepositRequests/'+id);
+  depositRef.update({status:'rejected'});
+  document.getElementById(`deposit-${id}-status`).innerText='rejected';
+  showNotification(`Deposit Rejected`);
+}
+
+// Withdrawal Approve / Reject
+function approveWithdrawal(id,amount,uid){
+  const withdrawRef=db.ref('admin/WithdrawRequests/'+id);
+  withdrawRef.once('value').then(snap=>{
+    if(snap.exists()){
+      db.ref('users/'+uid+'/MainBalance').transaction(balance => (balance||0)-amount);
+      withdrawRef.update({status:'approved'});
+      document.getElementById(`withdraw-${id}-status`).innerText='approved';
+      showNotification(`Withdrawal Approved: ${amount} TK`);
+    }
+  });
+}
+
+function rejectWithdrawal(id){
+  const withdrawRef=db.ref('admin/WithdrawRequests/'+id);
+  withdrawRef.update({status:'rejected'});
+  document.getElementById(`withdraw-${id}-status`).innerText='rejected';
+  showNotification(`Withdrawal Rejected`);
+}
+</script>
+</body>
+</html>
