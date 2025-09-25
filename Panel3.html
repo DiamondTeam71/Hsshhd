@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin Panel - লাইভ কালার চুজ</title>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Hind Siliguri',sans-serif;font-weight:bold;}
+body{background:#f5f5f5;min-height:100vh;}
+header{background:black;color:white;text-align:center;padding:20px;font-size:24px;border-bottom:4px solid red;}
+.container{max-width:900px;margin:20px auto;padding:20px;background:#fff;border-radius:20px;border:4px solid #000;}
+.section{margin-bottom:20px;}
+.section h2{margin-bottom:10px;color:red;}
+.input-group{margin-bottom:10px;}
+.input-group label{display:block;font-weight:bold;margin-bottom:4px;}
+.input-group input, .input-group select{width:100%;padding:8px;font-size:18px;border:3px solid #000;border-radius:10px;}
+button{padding:10px 20px;font-size:18px;border-radius:12px;border:4px solid #000;background:red;color:#fff;cursor:pointer;margin-top:5px;}
+button:disabled{opacity:0.5;cursor:not-allowed;}
+.log-box{height:200px;overflow-y:auto;border:3px solid #000;border-radius:12px;padding:10px;background:#fdf6e3;font-size:14px;}
+.admin-card{padding:15px;border:3px solid #000;border-radius:12px;background:#d4edda;margin-bottom:15px;}
+.admin-card h3{margin:0;color:green;}
+</style>
+</head>
+<body>
+<header><i class="fas fa-cog"></i> Admin Panel - লাইভ কালার চুজ</header>
+<div class="container">
+  <div class="admin-card">
+    <h3>এডমিনের মোট জমা: <span id="adminProfit">0</span> টাকা</h3>
+  </div>
+
+  <div class="section">
+    <h2>রাউন্ড সময় সেট করুন</h2>
+    <div class="input-group">
+      <label>সময় (মিনিট)</label>
+      <input type="number" id="roundTime" min="1" value="1" />
+    </div>
+    <button id="startRoundBtn">রাউন্ড শুরু করুন</button>
+  </div>
+
+  <div class="section">
+    <h2>বিজয়ী কালার সেট করুন</h2>
+    <div class="input-group">
+      <label>কালার</label>
+      <select id="winnerColor">
+        <option value="red">Red</option>
+        <option value="blue">Blue</option>
+        <option value="green">Green</option>
+        <option value="yellow">Yellow</option>
+        <option value="purple">Purple</option>
+        <option value="orange">Orange</option>
+        <option value="pink">Pink</option>
+        <option value="cyan">Cyan</option>
+        <option value="lime">Lime</option>
+      </select>
+    </div>
+    <div class="input-group">
+      <label>গুণ (Multiplier)</label>
+      <input type="number" id="multiplier" min="1" step="0.01" value="1.05" />
+    </div>
+    <button id="setWinnerBtn">বিজয়ী নির্ধারণ করুন</button>
+  </div>
+
+  <div class="section">
+    <h2>লাইভ বেট লগ</h2>
+    <div class="log-box" id="betLogs">Waiting for bets...</div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+
+<script>
+// Firebase Config
+const firebaseConfig = {
+  apiKey: "AIzaSyAtqi7D6Pn6JOdrscG1gBbpaB2R3PA_3Fk",
+  authDomain: "srabonprogrammer-98739.firebaseapp.com",
+  databaseURL: "https://srabonprogrammer-98739-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "srabonprogrammer-98739",
+  storageBucket: "srabonprogrammer-98739.appspot.com",
+  messagingSenderId: "213761619015",
+  appId: "1:213761619015:web:YOUR_APP_ID"
+};
+firebase.initializeApp(firebaseConfig);
+const database = firebase.database();
+
+const startBtn = document.getElementById('startRoundBtn');
+const winnerBtn = document.getElementById('setWinnerBtn');
+const roundTimeInput = document.getElementById('roundTime');
+const winnerColorSelect = document.getElementById('winnerColor');
+const multiplierInput = document.getElementById('multiplier');
+const betLogs = document.getElementById('betLogs');
+const adminProfitEl = document.getElementById('adminProfit');
+
+// Start Round
+startBtn.addEventListener('click',()=>{
+  const minutes = parseInt(roundTimeInput.value,10);
+  if(isNaN(minutes) || minutes<1){ alert('সঠিক সময় দিন'); return; }
+  const endTime = Date.now() + minutes*60*1000;
+  database.ref('liveRound').set({
+    active:true,
+    endTime:endTime,
+    winnerColor:null,
+    multiplier:1
+  });
+  alert('রাউন্ড শুরু হয়েছে!');
+});
+
+// Set Winner with Preview Alert
+winnerBtn.addEventListener('click', async ()=>{
+  const winnerColor = winnerColorSelect.value;
+  const multiplier = parseFloat(multiplierInput.value) || 1;
+
+  const betsSnap = await database.ref('liveRound/bets').once('value');
+  const bets = betsSnap.val() || {};
+
+  if(Object.keys(bets).length === 0){
+    alert('কোনো বেট দেওয়া হয়নি!');
+    return;
+  }
+
+  let totalBet = 0;
+  let totalWin = 0;
+  for(let userId in bets){
+    const bet = bets[userId];
+    totalBet += bet.bet;
+    if(bet.color === winnerColor){
+      totalWin += bet.bet * multiplier;
+    }
+  }
+  const adminProfit = totalBet - totalWin;
+
+  // Preview alert
+  const confirmResult = confirm(
+    `এই কালার নির্বাচিত করলে হিসাব হবে:\n` +
+    `মোট বেট: ${totalBet} টাকা\n` +
+    `মোট জেতা: ${totalWin} টাকা\n` +
+    `এডমিনের জন্য জমা: ${adminProfit} টাকা\n\n` +
+    `OK করলে হিসাব চূড়ান্ত হবে, Cancel করলে অন্য কালার চয়েস করতে পারবেন।`
+  );
+
+  if(!confirmResult){
+    alert('আপনি অন্য কালার সিলেক্ট করতে পারেন।');
+    return;
+  }
+
+  // Finalize winner
+  for(let userId in bets){
+    const bet = bets[userId];
+    if(bet.color === winnerColor){
+      const winAmount = bet.bet * multiplier;
+      const userSnap = await database.ref('users/'+userId+'/MainBalance').once('value');
+      const balance = userSnap.val() || 0;
+      await database.ref('users/'+userId+'/MainBalance').set(balance + winAmount);
+    }
+  }
+
+  adminProfitEl.textContent = adminProfit;
+
+  database.ref('liveRound').update({
+    winnerColor: winnerColor,
+    multiplier: multiplier,
+    active:false,
+    adminProfit: adminProfit
+  });
+
+  alert(`বিজয়ী কালার চূড়ান্ত: ${winnerColor}\nএডমিনের জন্য জমা: ${adminProfit} টাকা`);
+});
+
+// Live bet logs
+database.ref('liveRound/bets').on('value', snap=>{
+  const data = snap.val() || {};
+  let html = '';
+  for(let userId in data){
+    html += `<div>${userId}: ${data[userId].color} → ${data[userId].bet} টাকা</div>`;
+  }
+  betLogs.innerHTML = html || 'No bets yet...';
+});
+</script>
+</body>
+</html>

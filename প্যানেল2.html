@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin Panel - Update User Balance</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Hind Siliguri','Poppins',sans-serif;font-weight:bold}
+body{background:linear-gradient(135deg,#ff9966,#ff5e62);padding:20px;color:#333;}
+.container{max-width:700px;margin:0 auto;background:#fff;padding:25px;border:4px solid black;border-radius:23px;box-shadow:0 8px 20px rgba(0,0,0,.2);}
+h2{text-align:center;margin-bottom:20px;background:yellow;padding:10px;border-radius:15px;border:4px solid black;}
+.user-card{display:flex;justify-content:space-between;align-items:center;border:3px solid black;padding:10px;margin-bottom:10px;border-radius:17px;background:#f9f9f9;transition:.3s}
+.user-card:hover{background:#ffe5e0;transform:translateX(4px);}
+.user-info{flex:1;display:flex;gap:10px;align-items:center;}
+.user-info span{font-weight:600;}
+button{padding:8px 12px;border:none;border-radius:12px;cursor:pointer;transition:.3s;font-weight:bold;}
+button.update-btn{background:linear-gradient(135deg,#1dd1a1,#10ac84);color:#fff;}
+button.delete-btn{background:linear-gradient(135deg,#ff6b6b,#ff4757);color:#fff;}
+.modal{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.6);display:none;justify-content:center;align-items:center}
+.modal-content{background:#fff;padding:20px;border-radius:21px;width:400px;max-width:90%;position:relative;border:4px solid black}
+.modal-content h3{text-align:center;margin-bottom:15px;color:#333;background:yellow;padding:3px;border-radius:15px;border:4px solid black;}
+.close-btn{position:absolute;top:10px;right:15px;font-size:18px;color:#333;cursor:pointer}
+.modal-content input{width:100%;padding:10px;border-radius:17px;border:3px solid black;margin-bottom:12px;font-size:14px;}
+.modal-content button.save-btn{background:linear-gradient(135deg,#ff6b6b,#ff4757);color:#fff;width:100%;}
+</style>
+</head>
+<body>
+<div class="container">
+  <h2><i class="fas fa-user-shield"></i> Admin Panel</h2>
+  <div id="userList">Loading users...</div>
+</div>
+
+<!-- Edit Modal -->
+<div class="modal" id="editModal">
+  <div class="modal-content">
+    <span class="close-btn" onclick="closeEditModal()">&times;</span>
+    <h3><i class="fas fa-wallet"></i> Update Balance</h3>
+    <input type="number" id="balanceInput" placeholder="Enter new balance">
+    <button class="save-btn" onclick="saveBalance()">Save</button>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+<script>
+const firebaseConfig={
+  apiKey:"AIzaSyAtqi7D6Pn6JOdrscG1gBbpaB2R3PA_3Fk",
+  authDomain:"srabonprogrammer-98739.firebaseapp.com",
+  databaseURL:"https://srabonprogrammer-98739-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId:"srabonprogrammer-98739",
+  storageBucket:"srabonprogrammer-98739.appspot.com",
+  messagingSenderId:"213761619015",
+  appId:"1:213761619015:web:YOUR_APP_ID"
+};
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth();
+const db=firebase.database();
+
+let selectedUserId = null;
+
+// ==================== ADMIN LOGIN ====================
+auth.onAuthStateChanged(user=>{
+  if(!user){window.location.href="AdminLogin.html";}
+  loadUsers();
+});
+
+// ==================== LOAD USERS ====================
+function loadUsers(){
+  const userList = document.getElementById("userList");
+  db.ref("users").on("value",snap=>{
+    const users = snap.val() || {};
+    userList.innerHTML="";
+    Object.keys(users).forEach(uid=>{
+      const u = users[uid];
+      const div = document.createElement("div");
+      div.className="user-card";
+      div.innerHTML=`
+        <div class="user-info">
+          <span><b>${u.username}</b></span>
+          <span>${uid}</span>
+          <span>${u.MainBalance ?? 0} TK</span>
+        </div>
+        <div class="buttons">
+          <button class="update-btn" onclick="openEditModal('${uid}')"><i class="fas fa-edit"></i> Update</button>
+        </div>
+      `;
+      userList.appendChild(div);
+    });
+  });
+}
+
+// ==================== MODAL FUNCTIONS ====================
+function openEditModal(uid){
+  selectedUserId = uid;
+  db.ref("users/"+uid+"/MainBalance").once("value").then(snap=>{
+    document.getElementById("balanceInput").value = snap.val() ?? 0;
+    document.getElementById("editModal").style.display="flex";
+  });
+}
+function closeEditModal(){document.getElementById("editModal").style.display="none"; selectedUserId=null;}
+function saveBalance(){
+  const newBalance = Number(document.getElementById("balanceInput").value);
+  if(selectedUserId!=null){
+    db.ref("users/"+selectedUserId).update({MainBalance:newBalance});
+    alert("Balance updated!");
+    closeEditModal();
+  }
+}
+
+window.onclick = e=>{
+  if(e.target==document.getElementById("editModal")) closeEditModal();
+}
+</script>
+</body>
+</html>
